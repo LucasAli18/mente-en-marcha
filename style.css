@@ -178,3 +178,20 @@ table.rs { border-collapse: collapse; font-family: ui-monospace, Menlo, Consolas
 table.rs th, table.rs td { border: 2px solid var(--border); padding: .25rem .6rem; text-align: left; white-space: nowrap; }
 table.rs th { background: var(--card2); }
 details.schema pre.code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Juegos para la mente */
+.seqpad { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin: 1rem 0; }
+.seqb { min-height: 6.5rem; font-size: 2.6rem; border-radius: 20px; border: 4px solid transparent; transition: filter .1s, transform .1s; }
+.seqb:disabled { opacity: .85; cursor: default; }
+.seqb.lit { border-color: #fff; filter: brightness(1.5) saturate(1.2); transform: scale(1.05); box-shadow: 0 0 0 4px rgba(255,255,255,.35); }
+.pairgrid { display: grid; gap: .6rem; margin: .8rem 0; }
+.pc { min-height: 4.6rem; font-size: 2rem; padding: .3rem; }
+.pc.up { border-color: var(--accent); background: #14403f; }
+body.hc .pc.up { background: #222; }
+.pc.done { opacity: .55; border-color: var(--good); }
+textarea.say { width: 100%; min-height: 8rem; font: inherit; background: #0a1424; color: var(--ink); border: 2px solid var(--border); border-radius: 12px; padding: .8rem; margin: .5rem 0 1rem; resize: vertical; overflow-wrap: anywhere; }
+body.hc textarea.say { background: #000; }
+.tok.txt { font-family: inherit; white-space: normal; }
+.opt.right { border-color: var(--good); background: rgba(52,211,153,.18); }
+.opt.wrong { border-color: var(--bad); background: rgba(251,113,133,.15); }
+ol.steps { text-align: left; padding-left: 1.4rem; }

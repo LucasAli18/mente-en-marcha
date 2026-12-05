@@ -82,7 +82,8 @@
       v: 1, ex: {}, log: {}, sessions: 0, recent: [], badges: {},
       streak: { count: 0, best: 0, lastDay: null, shieldUsed: null },
       unlocked: {}, passed: {}, lessons: {},
-      settings: { fs: 2, contrast: false, ruta: 'js' }
+      settings: { fs: 2, contrast: false, ruta: 'js' },
+      warm: { seq: { len: 3 }, pairs: { n: 3 }, slow: true, sound: false, mazos: {}, last: {}, total: 0 }
     };
   }
   function load() {
@@ -94,6 +95,7 @@
           var f = fresh();
           s.streak = Object.assign(f.streak, s.streak);
           s.settings = Object.assign(f.settings, s.settings);
+          s.warm = Object.assign(f.warm, s.warm);
           return Object.assign(f, s);
         }
       }
@@ -221,6 +223,9 @@
     { id: 'asc1', ico: '🪜', n: 'Primer ascenso', ok: function () { return Object.keys(st.passed).length >= 1; } },
     { id: 'asc3', ico: '🎓', n: '3 ascensos', ok: function () { return Object.keys(st.passed).length >= 3; } },
     { id: 'exp', ico: '💎', n: 'Examen experto aprobado', ok: function () { return Object.keys(st.passed).some(function (k) { return /:2$/.test(k); }); } },
+    { id: 'cal1', ico: '🎲', n: 'Primer juego mental', ok: function () { return st.warm.total >= 1; } },
+    { id: 'cal10', ico: '🧩', n: '10 juegos mentales', ok: function () { return st.warm.total >= 10; } },
+    { id: 'cal5', ico: '🎖️', n: 'Probaste los 5 juegos', ok: function () { return ['seq', 'pares', 'termino', 'explicar', 'proceso'].every(function (g) { return st.warm.last[g]; }); } },
     { id: 'tema', ico: '🧠', n: 'Dominaste un tema', ok: function () { return SUBS.some(function (s) { var l = EX.filter(function (e) { return e.sub === s.id; }); return l.every(function (e) { return isMastered(e.id); }); }); } }
   ];
   function totalOk() { return Object.keys(st.ex).reduce(function (a, k) { return a + st.ex[k].ok; }, 0); }
@@ -809,6 +814,12 @@
       ),
 
       h('div', { class: 'card' },
+        h('h2', null, '🎲 Juegos para la mente'),
+        h('p', { class: 'muted' }, 'Secuencias, pares, conceptos y más: unos minutos para entrenar la memoria. También suman a tu racha.'),
+        h('button', { class: 'block', onclick: function () { view = 'warm'; render(); } }, 'Ver los juegos')
+      ),
+
+      h('div', { class: 'card' },
         h('h2', null, '🌱 Tu jardín'),
         h('div', { class: 'garden', 'aria-label': st.sessions + ' sesiones completadas' }, gardenEmoji()),
         h('p', { class: 'small muted' }, 'Cada sesión completada planta algo nuevo.')
@@ -1018,20 +1029,422 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
 
+  /* ---------- calentamiento cerebral (minijuegos) ---------- */
+  var CAL = M.calentamiento || { mazos: [], explicar: [], procesos: [] };
+  var GAMES = {
+    seq: { ico: '🔴', n: 'Secuencia', mem: 'Memoria de trabajo', desc: 'Mirá una secuencia de formas y colores y repetila en el mismo orden.' },
+    pares: { ico: '🃏', n: 'Pares', mem: 'Memoria visual', desc: 'Dá vuelta las cartas y encontrá las parejas.' },
+    termino: { ico: '🔗', n: 'Concepto y definición', mem: 'Memoria para estudiar', desc: 'Unir cada término con su significado. Lo que olvidás vuelve pronto.' },
+    explicar: { ico: '🗣️', n: 'Explicalo con tus palabras', mem: 'Comprensión y habla', desc: 'Explicá un concepto (escribiendo o dictando) y compará con un modelo.' },
+    proceso: { ico: '🪜', n: 'Ordená el proceso', mem: 'Secuencias lógicas', desc: 'Poné en orden los pasos de un proceso o una línea de tiempo.' }
+  };
+  var GAME_ORDER = ['seq', 'pares', 'termino', 'explicar', 'proceso'];
+  var W = null; // juego en curso: { queue, i, results, token, summary }
+
+  function enabledMazos() {
+    var on = CAL.mazos.filter(function (m) { return st.warm.mazos[m.id] !== false; });
+    return on.length ? on : CAL.mazos;
+  }
+  function stopGame() { if (W) W.token++; }
+  function startWarm(types) {
+    W = { queue: types, i: 0, results: [], token: 0 };
+    view = 'game'; render();
+  }
+  function todayTypes() {
+    var last = st.warm.last;
+    var order = shuffle(GAME_ORDER).sort(function (a, b) { return (last[a] || '').localeCompare(last[b] || ''); });
+    return shuffle(order.slice(0, 3));
+  }
+  function endWarm() {
+    if (W && W.results.length >= 1) { finishWarm(); return; }
+    W = null; view = 'warm'; render();
+  }
+  function finishWarm() {
+    var counted = W.results.length >= 1, shieldMsg = null, newBadges = [];
+    if (counted) { st.sessions++; shieldMsg = bumpStreak(); newBadges = checkBadges(); save(); }
+    W.summary = { counted: counted, shieldMsg: shieldMsg, badges: newBadges };
+    view = 'wsummary'; render();
+  }
+
+  function renderGame() {
+    if (W.i >= W.queue.length) { finishWarm(); return; }
+    var type = W.queue[W.i], G = GAMES[type], token = ++W.token;
+    var work = h('div', { class: 'work' });
+    var fbZone = h('div', { 'aria-live': 'polite' });
+    var last = W.i + 1 >= W.queue.length;
+    var cont = h('button', { class: 'primary block', hidden: true, onclick: function () { W.i++; render(); } }, last ? 'Terminar ➜' : 'Siguiente juego ➜');
+    var finished = false;
+    var ctx = {
+      alive: function () { return !!W && W.token === token && view === 'game'; },
+      later: function (fn, ms) { setTimeout(function () { if (ctx.alive()) fn(); }, ms); },
+      finish: function (res) {
+        if (finished) return; finished = true;
+        W.results.push(res);
+        st.warm.total++; st.warm.last[type] = today();
+        var d = st.log[today()] || (st.log[today()] = { done: 0, ok: 0 });
+        d.done++; d.ok++;
+        save();
+        fbZone.innerHTML = '';
+        fbZone.appendChild(h('div', { class: 'fb ok' }, h('h3', null, '✅ ' + res.title), res.body));
+        cont.hidden = false; cont.focus();
+      }
+    };
+    var card = h('div', { class: 'card' },
+      h('div', { class: 'tag' }, G.ico + ' ' + G.n + ' · ' + G.mem),
+      work
+    );
+    GAME_BUILD[type](work, ctx);
+    var top = h('div', { class: 'topbar' },
+      h('div', null,
+        h('div', { class: 'small muted' }, 'Juego ' + (W.i + 1) + ' de ' + W.queue.length),
+        h('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': W.queue.length, 'aria-valuenow': W.i }, h('i', { style: 'width:' + Math.round((W.i / W.queue.length) * 100) + '%' }))
+      ),
+      h('button', { class: 'ghost', onclick: function () { endWarm(); } }, 'Terminar por hoy')
+    );
+    root.innerHTML = '';
+    root.append(top, card, fbZone, cont);
+    window.scrollTo(0, 0);
+  }
+
+  // varias rondas dentro de un juego: build(i, box, done(good, nodo)) y finalize(stats)
+  function rounds(work, ctx, total, build, finalize) {
+    var i = 0, stats = { ok: 0, total: total };
+    function step() {
+      if (!ctx.alive()) return;
+      work.innerHTML = '';
+      var box = h('div');
+      work.appendChild(h('p', { class: 'small muted' }, 'Parte ' + (i + 1) + ' de ' + total));
+      work.appendChild(box);
+      build(i, box, function (good, node) {
+        if (good) stats.ok++;
+        var nb = h('button', { class: 'primary block mt', onclick: function () { i++; if (i < total) step(); else { work.innerHTML = ''; work.appendChild(h('p', { class: 'cardq' }, '🎉 ¡Terminaste este juego!')); finalize(stats); } } }, i + 1 < total ? 'Seguir ➜' : 'Ver resultado ➜');
+        box.append(node, nb); nb.focus();
+      });
+    }
+    step();
+  }
+
+  /* --- Secuencia --- */
+  var SEQ_K = [
+    { s: '▲', n: 'rojo', bg: '#ef4444', fg: '#ffffff', f: 262 },
+    { s: '■', n: 'azul', bg: '#3b82f6', fg: '#ffffff', f: 330 },
+    { s: '●', n: 'verde', bg: '#22c55e', fg: '#06270f', f: 392 },
+    { s: '★', n: 'amarillo', bg: '#eab308', fg: '#1a1300', f: 523 }
+  ];
+  var audioCtx = null;
+  function beep(freq) {
+    if (!st.warm.sound) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.value = freq; g.gain.value = 0.08; o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.25);
+    } catch (e) { /* sin sonido */ }
+  }
+  function gameSeq(work, ctx) {
+    var ROUNDS = 4, len = st.warm.seq.len, round = 0, okc = 0, seq = [], pos = 0, replayed = false, helped = 0;
+    W.debug = { get seq() { return seq; } };
+    var msg = h('p', { class: 'cardq', 'aria-live': 'polite' }, '');
+    var pad = h('div', { class: 'seqpad' });
+    var btns = SEQ_K.map(function (k, i) {
+      var b = h('button', { class: 'seqb', style: 'background:' + k.bg + ';color:' + k.fg, 'aria-label': k.n + ' ' + k.s, disabled: true, onclick: function () { tap(i); } }, k.s);
+      pad.appendChild(b); return b;
+    });
+    function enable(on) { btns.forEach(function (b) { b.disabled = !on; }); }
+    function flash(i, ms) { btns[i].classList.add('lit'); beep(SEQ_K[i].f); setTimeout(function () { btns[i].classList.remove('lit'); }, ms); }
+    var go = h('button', { class: 'primary block', onclick: function () { newRound(); } }, '▶ Ver la secuencia');
+    var again = h('button', { class: 'ghost block mt', hidden: true, onclick: function () { replayed = true; helped++; play(); } }, '👁 Ver otra vez (una sola vez)');
+    var tools = h('div', { class: 'row mt' });
+    function drawTools() {
+      tools.innerHTML = '';
+      tools.append(
+        h('button', { class: 'ghost', 'aria-pressed': String(!!st.warm.slow), onclick: function () { st.warm.slow = !st.warm.slow; save(); drawTools(); } }, (st.warm.slow ? '🐢 Despacio' : '🐇 Normal')),
+        h('button', { class: 'ghost', 'aria-pressed': String(!!st.warm.sound), onclick: function () { st.warm.sound = !st.warm.sound; save(); drawTools(); if (st.warm.sound) beep(392); } }, (st.warm.sound ? '🔊 Sonido: sí' : '🔇 Sonido: no'))
+      );
+    }
+    function label() { return 'Ronda ' + (round + 1) + ' de ' + ROUNDS + ' · ' + len + ' elementos'; }
+    function newRound() {
+      seq = [];
+      for (var k = 0; k < len; k++) { var v; do { v = Math.floor(Math.random() * 4); } while (k > 0 && v === seq[k - 1]); seq.push(v); }
+      replayed = false; play();
+    }
+    function play() {
+      enable(false); go.hidden = true; again.hidden = true;
+      msg.textContent = 'Mirá con atención… (' + label() + ')';
+      var on = st.warm.slow ? 1000 : 650, off = st.warm.slow ? 450 : 300, t = 600;
+      seq.forEach(function (v) { ctx.later(function () { flash(v, on - 100); }, t); t += on + off; });
+      ctx.later(function () {
+        pos = 0; enable(true);
+        msg.textContent = 'Ahora repetila: tocá en el mismo orden. Van 0 de ' + len + '.';
+        again.hidden = replayed;
+      }, t);
+    }
+    function tap(i) {
+      if (pos >= seq.length) return;
+      flash(i, 220);
+      if (i === seq[pos]) {
+        pos++;
+        if (pos === seq.length) endRound(true); else msg.textContent = 'Ahora repetila: tocá en el mismo orden. Van ' + pos + ' de ' + len + '.';
+      } else endRound(false);
+    }
+    function endRound(success) {
+      enable(false); again.hidden = true;
+      var shown = seq.map(function (v) { return SEQ_K[v].s; }).join(' ');
+      if (success) { okc++; len = Math.min(9, len + 1); } else len = Math.max(2, len - 1);
+      round++;
+      msg.textContent = (success ? '¡Muy bien! ' : 'Casi. ') + 'La secuencia era: ' + shown;
+      if (round < ROUNDS) { go.textContent = '▶ Siguiente ronda'; go.hidden = false; go.focus(); }
+      else {
+        st.warm.seq.len = len;
+        ctx.finish({ line: 'Secuencia: ' + okc + ' de ' + ROUNDS + ' · la próxima vez empezás con ' + len + ' elementos', title: okc + ' de ' + ROUNDS + ' secuencias',
+          body: h('p', null, okc >= 3 ? 'Muy bien. La próxima vez la secuencia será un poquito más larga.' : 'Está bien: la próxima vez ajusto el largo para que sea cómodo.') });
+      }
+    }
+    work.append(h('p', { class: 'muted' }, 'Mirá las luces y repetí el orden. No hay límite de tiempo para responder.'), msg, pad, go, again, tools);
+    msg.textContent = label();
+    drawTools();
+  }
+
+  /* --- Pares --- */
+  var EMOJIS = ['🍎', '🐶', '🚗', '🌳', '⭐', '🎈', '🍕', '🐱', '⚽', '🎸', '🌙', '🔑', '🚲', '🍋', '☂️', '🎁'];
+  function gamePares(work, ctx) {
+    var n = st.warm.pairs.n;
+    var faces = shuffle(EMOJIS).slice(0, n);
+    var cards = shuffle(faces.concat(faces)).map(function (f) { return { f: f, up: false, done: false, el: null }; });
+    W.debug = { cards: cards };
+    var first = null, hold = null, moves = 0, matched = 0;
+    var cols = cards.length <= 6 ? 3 : 4;
+    var grid = h('div', { class: 'pairgrid', style: 'grid-template-columns:repeat(' + cols + ',minmax(0,1fr))' });
+    var info = h('p', { class: 'muted', 'aria-live': 'polite' }, '');
+    function say() { info.textContent = 'Intentos: ' + moves + ' · Parejas encontradas: ' + matched + ' de ' + n; }
+    function paint(c) {
+      var i = cards.indexOf(c), face = c.up || c.done;
+      c.el.textContent = face ? c.f : '❔';
+      c.el.className = 'pc' + (c.done ? ' done' : c.up ? ' up' : '');
+      c.el.setAttribute('aria-label', 'Carta ' + (i + 1) + (face ? ': ' + c.f : ', boca abajo'));
+    }
+    function clearHold() { if (!hold) return; var hh = hold; hold = null; hh.forEach(function (c) { c.up = false; paint(c); }); }
+    function flip(c) {
+      if (c.up || c.done) return;
+      clearHold();
+      c.up = true; paint(c);
+      if (!first) { first = c; return; }
+      moves++;
+      if (first.f === c.f) {
+        first.done = c.done = true; first.up = c.up = false; paint(first); paint(c); first = null; matched++;
+        say();
+        if (matched === n) end();
+      } else {
+        hold = [first, c]; first = null; say();
+        var mine = hold;
+        setTimeout(function () { if (hold === mine) clearHold(); }, 1400);
+      }
+    }
+    cards.forEach(function (c) { c.el = h('button', { onclick: function () { flip(c); } }); paint(c); grid.appendChild(c.el); });
+    function end() {
+      var next = n;
+      if (moves <= n * 2 + 1) next = Math.min(8, n + 1); else if (moves > n * 4) next = Math.max(3, n - 1);
+      st.warm.pairs.n = next;
+      ctx.finish({ line: 'Pares: ' + n + ' parejas en ' + moves + ' intentos', title: 'Encontraste las ' + n + ' parejas',
+        body: h('p', null, 'Lo hiciste en ' + moves + ' intentos. ' + (next > n ? 'La próxima vez serán más cartas.' : next < n ? 'La próxima vez serán menos cartas, para ir cómodo.' : 'La próxima vez, el mismo tamaño.')) });
+    }
+    work.append(h('p', { class: 'muted' }, 'Tocá dos cartas. Si son iguales, se quedan. Si no, se dan vuelta solas (o tocá otra para seguir).'), info, grid);
+    say();
+  }
+
+  /* --- Concepto y definición --- */
+  function allTerms() {
+    var out = [];
+    enabledMazos().forEach(function (m) { m.terminos.forEach(function (t) { out.push({ id: 'cal:' + t.id, t: t.t, d: t.d, mazo: m }); }); });
+    return out;
+  }
+  function gameTermino(work, ctx) {
+    var pool = allTerms(), t0 = today();
+    var seen = pool.filter(function (x) { return st.ex[x.id] && st.ex[x.id].box >= 0; });
+    var q = shuffle(seen.filter(function (x) { return st.ex[x.id].due <= t0; })).slice(0, 3);
+    shuffle(pool.filter(function (x) { return !st.ex[x.id] || st.ex[x.id].box < 0; })).forEach(function (x) { if (q.length < 5) q.push(x); });
+    shuffle(seen).forEach(function (x) { if (q.length < 5 && q.indexOf(x) < 0) q.push(x); });
+    q = shuffle(q);
+    rounds(work, ctx, q.length, function (i, box, done) {
+      var it = q[i], dir = Math.random() < 0.5 ? 'td' : 'dt';
+      var others = shuffle(it.mazo.terminos.filter(function (x) { return 'cal:' + x.id !== it.id; })).slice(0, 3);
+      var opts = shuffle([{ ok: true, txt: dir === 'td' ? it.d : it.t }].concat(others.map(function (x) { return { ok: false, txt: dir === 'td' ? x.d : x.t }; })));
+      var sel = null;
+      var list = h('div', { class: 'opts', role: 'radiogroup', 'aria-label': 'Opciones' });
+      var check = h('button', { class: 'primary block', disabled: true, onclick: function () {
+        var good = opts[sel].ok;
+        grade(it.id, good ? 'ok' : 'bad');
+        list.inert = true; check.hidden = true;
+        Array.prototype.forEach.call(list.children, function (b, k) { if (opts[k].ok) b.classList.add('right'); else if (k === sel) b.classList.add('wrong'); });
+        save();
+        done(good, h('div', { class: 'fb ' + (good ? 'ok' : 'bad') }, h('h3', null, good ? '✅ ' + pick(PRAISE) : '💪 ' + pick(SOFT)), h('p', null, h('strong', null, it.t + ': '), it.d), good ? null : h('p', { class: 'muted small' }, 'Lo vas a volver a ver pronto.')));
+      } }, 'Comprobar');
+      opts.forEach(function (o, k) {
+        var b = h('button', { class: 'opt txt', role: 'radio', 'aria-checked': 'false', onclick: function () {
+          sel = k; Array.prototype.forEach.call(list.children, function (c) { c.classList.toggle('sel', c === b); c.setAttribute('aria-checked', String(c === b)); }); check.disabled = false;
+        } }, o.txt);
+        list.appendChild(b);
+      });
+      box.append(h('p', { class: 'small muted' }, it.mazo.icono + ' ' + it.mazo.nombre),
+        dir === 'td' ? h('div', { class: 'cardq' }, '¿Qué significa «' + it.t + '»?') : h('div', { class: 'cardq' }, it.d), 
+        dir === 'td' ? null : h('p', { class: 'muted' }, '¿A qué término corresponde?'),
+        list, check);
+    }, function (stats) {
+      ctx.finish({ line: 'Concepto y definición: ' + stats.ok + ' de ' + stats.total, title: stats.ok + ' de ' + stats.total + ' correctas',
+        body: h('p', null, stats.ok === stats.total ? 'Todas bien. Los que acertás vuelven más espaciados.' : 'Lo que falló vuelve pronto para que se fije; así funciona la repetición espaciada.') });
+    });
+  }
+
+  /* --- Explicalo con tus palabras --- */
+  function gameExplicar(work, ctx) {
+    var ids = enabledMazos().map(function (m) { return m.id; });
+    var pool = CAL.explicar.filter(function (e) { return ids.indexOf(e.mazo) >= 0; });
+    var t0 = today();
+    var fresh_ = shuffle(pool.filter(function (e) { return !st.ex['cal:' + e.id] || st.ex['cal:' + e.id].box < 0; }));
+    var due = shuffle(pool.filter(function (e) { var s = st.ex['cal:' + e.id]; return s && s.box >= 0 && s.due <= t0; }));
+    var q = due.slice(0, 1).concat(fresh_).concat(shuffle(pool)).filter(function (e, k, a) { return a.indexOf(e) === k; }).slice(0, 2);
+    rounds(work, ctx, q.length, function (i, box, done) {
+      var it = q[i];
+      var ta = h('textarea', { class: 'say', 'aria-label': 'Tu explicación', placeholder: 'Escribí con tus palabras… (o tocá el micrófono del teclado y dictala)' });
+      var reveal = h('div', { hidden: true });
+      var seeBtn = h('button', { class: 'primary block', onclick: function () {
+        ta.readOnly = true; seeBtn.hidden = true; reveal.hidden = false;
+      } }, 'Ya la expliqué: ver el modelo');
+      var marks = it.claves.map(function () { return false; });
+      var keyList = h('div', { class: 'opts', role: 'group', 'aria-label': 'Ideas clave' });
+      it.claves.forEach(function (c, k) {
+        var b = h('button', { class: 'opt txt', 'aria-pressed': 'false', onclick: function () {
+          marks[k] = !marks[k]; b.classList.toggle('sel', marks[k]); b.setAttribute('aria-pressed', String(marks[k]));
+        } }, c);
+        keyList.appendChild(b);
+      });
+      var fin = h('button', { class: 'primary block', onclick: function () {
+        var n = marks.filter(Boolean).length;
+        var res = n === it.claves.length ? 'ok' : n >= 1 ? 'meh' : 'bad';
+        grade('cal:' + it.id, res); save();
+        reveal.hidden = true;
+        done(res !== 'bad', h('div', { class: 'fb ' + (res === 'bad' ? 'bad' : 'ok') }, h('h3', null, res === 'ok' ? '✅ ¡Dijiste todo lo importante!' : res === 'meh' ? '👍 Bien, te faltó alguna idea' : '💪 Fue difícil, y está bien'), h('p', null, res === 'bad' ? 'Releé el modelo y lo repasamos pronto.' : 'Lo repasamos más adelante para que se fije.')));
+      } }, 'Listo');
+      reveal.append(h('div', { class: 'cardans' }, h('strong', null, 'Modelo: '), it.modelo),
+        h('p', null, '¿Mencionaste estas ideas? Tocá las que sí:'), keyList, fin);
+      box.append(h('p', { class: 'small muted' }, (CAL.mazos.filter(function (m) { return m.id === it.mazo; })[0] || {}).nombre || ''),
+        h('div', { class: 'cardq' }, it.t),
+        h('p', { class: 'muted small' }, 'No hay respuesta mala: lo importante es intentar explicarlo sin mirar. Podés escribir o dictar con el micrófono del teclado.'),
+        ta, seeBtn, reveal);
+    }, function (stats) {
+      ctx.finish({ line: 'Explicalo con tus palabras: ' + stats.total + ' conceptos explicados', title: 'Explicaste ' + stats.total + ' conceptos',
+        body: h('p', null, 'Explicar con tus palabras es de las mejores formas de estudiar: te muestra qué entendiste de verdad.') });
+    });
+  }
+
+  /* --- Ordená el proceso --- */
+  function gameProceso(work, ctx) {
+    var ids = enabledMazos().map(function (m) { return m.id; });
+    var pool = CAL.procesos.filter(function (p) { return ids.indexOf(p.mazo) >= 0; });
+    if (!pool.length) pool = CAL.procesos;
+    var q = shuffle(pool).slice(0, 3);
+    rounds(work, ctx, q.length, function (i, box, done) {
+      var it = q[i];
+      var tokens = it.pasos.map(function (t, k) { return { id: k, text: t }; });
+      var order = shuffle(tokens);
+      for (var tries = 0; tries < 8 && order.every(function (t, k) { return t.id === k; }); tries++) order = shuffle(tokens);
+      var poolArr = order.slice(), placed = [];
+      var poolEl = h('div', { class: 'zone', 'data-empty': 'Ya colocaste todos los pasos' });
+      var placedEl = h('div', { class: 'zone', 'data-empty': 'Tocá los pasos en el orden correcto' });
+      var check = h('button', { class: 'primary block', disabled: true, onclick: function () {
+        var good = placed.every(function (t, k) { return t.id === k; });
+        grade('cal:' + it.id, good ? 'ok' : 'bad'); save();
+        poolEl.inert = true; placedEl.inert = true; check.hidden = true;
+        done(good, h('div', { class: 'fb ' + (good ? 'ok' : 'bad') }, h('h3', null, good ? '✅ ' + pick(PRAISE) : '💪 ' + pick(SOFT)),
+          good ? null : h('div', null, h('p', null, 'El orden correcto es:'), h('ol', { class: 'steps' }, it.pasos.map(function (p) { return h('li', null, p); })))));
+      } }, 'Comprobar');
+      function draw() {
+        poolEl.innerHTML = ''; placedEl.innerHTML = '';
+        poolEl.classList.toggle('empty', !poolArr.length);
+        placedEl.classList.toggle('empty', !placed.length);
+        poolArr.forEach(function (t) { poolEl.appendChild(h('button', { class: 'tok txt', onclick: function () { poolArr.splice(poolArr.indexOf(t), 1); placed.push(t); draw(); } }, t.text)); });
+        placed.forEach(function (t, k) { placedEl.appendChild(h('button', { class: 'tok txt sel', 'aria-label': 'Paso ' + (k + 1) + ': ' + t.text + '. Tocá para devolverlo', onclick: function () { placed.splice(placed.indexOf(t), 1); poolArr.push(t); draw(); } }, (k + 1) + '. ' + t.text)); });
+        check.disabled = poolArr.length > 0;
+      }
+      draw();
+      box.append(h('div', { class: 'cardq' }, it.t), h('p', { class: 'muted small' }, 'Tocá los pasos de a uno, empezando por el primero.'), placedEl, poolEl, check);
+    }, function (stats) {
+      ctx.finish({ line: 'Ordená el proceso: ' + stats.ok + ' de ' + stats.total + ' en orden', title: stats.ok + ' de ' + stats.total + ' en el orden correcto',
+        body: h('p', null, 'Ordenar pasos entrena la secuencia lógica, clave para estudiar cualquier tema.') });
+    });
+  }
+
+  var GAME_BUILD = { seq: gameSeq, pares: gamePares, termino: gameTermino, explicar: gameExplicar, proceso: gameProceso };
+
+  function renderWarm() {
+    var cards = GAME_ORDER.map(function (k) {
+      var G = GAMES[k], lvl = '';
+      if (k === 'seq') lvl = 'Nivel actual: ' + st.warm.seq.len + ' elementos';
+      else if (k === 'pares') lvl = 'Nivel actual: ' + st.warm.pairs.n + ' parejas';
+      else if (k === 'termino') { var ts = allTerms(); lvl = 'Dominados: ' + ts.filter(function (x) { return isMastered(x.id); }).length + ' de ' + ts.length; }
+      else if (k === 'explicar') lvl = 'Conceptos para explicar: ' + CAL.explicar.length;
+      else lvl = 'Procesos disponibles: ' + CAL.procesos.length;
+      return h('div', { class: 'card' },
+        h('div', { class: 'row' }, h('h2', { class: 'grow' }, G.ico + ' ' + G.n), h('span', { class: 'pill' }, G.mem)),
+        h('p', { class: 'muted' }, G.desc),
+        h('p', { class: 'small muted' }, lvl + (st.warm.last[k] ? ' · último: ' + st.warm.last[k] : '')),
+        h('button', { class: 'block', onclick: function () { startWarm([k]); } }, '▶ Jugar')
+      );
+    });
+    var chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Temas' }, CAL.mazos.map(function (m) {
+      var on = st.warm.mazos[m.id] !== false;
+      return h('button', { class: 'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: function () { st.warm.mazos[m.id] = !on; save(); render(); } }, m.icono + ' ' + m.nombre);
+    }));
+    return h('div', null,
+      h('h1', null, '🎲 Juegos para la mente'),
+      h('p', { class: 'muted' }, 'Ejercicios cortos, sin tiempo límite y sin presión. Cada juego entrena un tipo distinto de memoria. Completar uno ya cuenta para tu racha.'),
+      h('div', { class: 'card hero' },
+        h('button', { class: 'primary block', onclick: function () { startWarm(todayTypes()); } }, '▶ Calentamiento de hoy (≈ 3 min)'),
+        h('p', { class: 'small muted' }, 'Son 3 juegos distintos: elijo los que hace más tiempo que no jugás.')
+      ),
+      cards,
+      h('div', { class: 'card' },
+        h('h2', null, '📚 Temas para los juegos de estudio'),
+        h('p', { class: 'muted small' }, 'Elegí de qué querés que sean los conceptos y los procesos.'),
+        chips
+      )
+    );
+  }
+
+  function renderWarmSummary() {
+    var sum = W.summary, sv = streakView();
+    return h('div', { class: 'center' },
+      h('h1', null, sum.counted ? '🎉 ¡Calentamiento completo!' : 'Gracias por intentarlo'),
+      h('div', { class: 'card' },
+        h('ul', { class: 'list', style: 'text-align:left' }, W.results.map(function (r) { return h('li', null, h('span', null, r.line)); })),
+        sum.counted ? h('p', { class: 'pill ok mt' }, '🔥 Racha: ' + sv.n + (sv.n === 1 ? ' día' : ' días')) : null,
+        sum.counted ? h('p', null, '🌱 Plantaste algo nuevo en tu jardín.') : null,
+        sum.shieldMsg ? h('p', { class: 'pill warn' }, sum.shieldMsg) : null
+      ),
+      sum.badges.length ? h('div', { class: 'card' }, h('h2', null, '🏅 ¡Nueva insignia!'), h('div', { class: 'badges' }, sum.badges.map(function (b) { return h('span', { class: 'badge' }, b.ico + ' ' + b.n); }))) : null,
+      h('button', { class: 'primary block', onclick: function () { startWarm(todayTypes()); } }, '▶ Otro calentamiento'),
+      h('button', { class: 'ghost block mt', onclick: function () { W = null; view = 'home'; render(); } }, 'Volver al inicio')
+    );
+  }
+
   /* ---------- navegación / render ---------- */
   function renderNav() {
     navEl.innerHTML = '';
-    if (view === 'session') { navEl.hidden = true; return; }
+    if (view === 'session' || view === 'game') { navEl.hidden = true; return; }
     navEl.hidden = false;
-    [['home', '🏠 Inicio'], ['progress', '📈 Progreso'], ['settings', '⚙️ Ajustes']].forEach(function (x) {
-      navEl.appendChild(h('button', { 'aria-current': view === x[0] ? 'page' : null, onclick: function () { S = null; view = x[0]; render(); } }, x[1]));
+    [['home', '🏠 Inicio'], ['warm', '🎲 Juegos'], ['progress', '📈 Progreso'], ['settings', '⚙️ Ajustes']].forEach(function (x) {
+      navEl.appendChild(h('button', { 'aria-current': (view === x[0] || (x[0] === 'warm' && view === 'wsummary')) ? 'page' : null, onclick: function () { S = null; if (W && x[0] !== 'warm') { stopGame(); W = null; } view = x[0]; render(); } }, x[1]));
     });
   }
 
   function render() {
     renderNav();
+    if (W && view !== 'game' && view !== 'wsummary') stopGame();
     if (view === 'session') { renderSession(); return; }
+    if (view === 'game') { renderGame(); return; }
     var el = view === 'summary' ? renderSummary()
+      : view === 'wsummary' ? renderWarmSummary()
+      : view === 'warm' ? renderWarm()
       : view === 'lesson' ? renderLesson()
       : view === 'progress' ? renderProgress()
       : view === 'settings' ? renderSettings()
@@ -1045,5 +1458,5 @@
   render();
 
   // Gancho mínimo para pruebas automáticas
-  window.__mente = { state: function () { return st; }, session: function () { return S; }, byId: byId, setView: function (v) { view = v; render(); } };
+  window.__mente = { state: function () { return st; }, session: function () { return S; }, warm: function () { return W; }, byId: byId, setView: function (v) { view = v; render(); } };
 })();
