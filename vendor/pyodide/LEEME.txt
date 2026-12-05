@@ -1,0 +1,3 @@
+Pyodide (https://pyodide.org) versión 314.0.8 — Python compilado a WebAssembly.
+Licencia: Mozilla Public License 2.0. Se incluye sin modificar para que "Mente en Marcha"
+pueda ejecutar Python en el navegador sin depender de servidores externos.

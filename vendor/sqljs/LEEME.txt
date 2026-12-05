@@ -1,0 +1,2 @@
+sql.js 1.17.0 (https://sql.js.org) — SQLite compilado a WebAssembly. Licencia MIT.
+Se incluye sin modificar para ejecutar SQL en el navegador sin servidores externos.

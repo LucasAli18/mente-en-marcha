@@ -1,0 +1,2 @@
+PGlite 0.6.1 (https://pglite.dev) — PostgreSQL real compilado a WebAssembly. Licencia Apache-2.0 (PostgreSQL: licencia PostgreSQL).
+Se incluye sin modificar para ejecutar PostgreSQL en el navegador sin servidores externos.
