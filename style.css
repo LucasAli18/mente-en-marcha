@@ -195,3 +195,9 @@ body.hc textarea.say { background: #000; }
 .opt.right { border-color: var(--good); background: rgba(52,211,153,.18); }
 .opt.wrong { border-color: var(--bad); background: rgba(251,113,133,.15); }
 ol.steps { text-align: left; padding-left: 1.4rem; }
+
+/* Teoría ampliada */
+ul.bul { margin: .4rem 0 .8rem; padding-left: 1.3rem; display: grid; gap: .35rem; }
+ul.bul li { overflow-wrap: anywhere; }
+p.nota { background: #3a2f0a; border: 2px solid var(--gold); border-radius: 12px; padding: .6rem .8rem; }
+body.hc p.nota { background: #111; }

@@ -768,8 +768,17 @@
       h('h1', null, '📖 ' + sub.nombre),
       h('div', { class: 'card hero' }, h('p', null, L.resumen)),
       L.secciones.map(function (sec) {
-        return h('div', { class: 'card' }, h('h2', null, sec.t), h('p', null, sec.p), sec.code ? h('pre', { class: 'code' }, sec.code) : null);
+        var ps = Array.isArray(sec.p) ? sec.p : [sec.p];
+        return h('div', { class: 'card' },
+          h('h2', null, sec.t),
+          ps.map(function (t) { return h('p', null, t); }),
+          sec.lista ? h('ul', { class: 'bul' }, sec.lista.map(function (t) { return h('li', null, t); })) : null,
+          sec.code ? h('pre', { class: 'code' }, sec.code) : null,
+          sec.nota ? h('p', { class: 'nota' }, '⚠️ ' + sec.nota) : null
+        );
       }),
+      L.errores && L.errores.length ? h('div', { class: 'card' }, h('h2', null, '⚠️ Errores comunes'), h('ul', { class: 'bul' }, L.errores.map(function (t) { return h('li', null, t); }))) : null,
+      L.probalo ? h('div', { class: 'card' }, h('h2', null, '🧪 Probalo vos'), h('p', null, L.probalo), h('p', { class: 'small muted' }, 'Podés hacerlo en papel, en tu cabeza o en el editor de tu computadora. Después pasá a los ejercicios.')) : null,
       h('div', { class: 'card' }, h('h3', null, '💡 Para recordar'), h('p', null, L.recordar)),
       h('button', { class: 'primary block', onclick: function () { startSession('normal', sub.id); } }, '▶ Empezar los ejercicios'),
       h('button', { class: 'ghost block mt', onclick: function () { view = 'home'; render(); } }, 'Volver')
