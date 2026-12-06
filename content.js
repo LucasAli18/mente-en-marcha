@@ -53,14 +53,22 @@ window.MENTE = {
           niveles: [
             { id: 'basico', nombre: 'Básico', subs: [
               { id: 'java-tipos', nombre: 'Tipos y variables', icono: '🔢', intro: 'En Java cada variable tiene un tipo fijo.' },
-              { id: 'java-metodos', nombre: 'Clases y métodos', icono: '🏗️', intro: 'El molde de los objetos y sus acciones.' }
+              { id: 'java-metodos', nombre: 'Clases y métodos', icono: '🏗️', intro: 'El molde de los objetos y sus acciones.' },
+              { id: 'java-control', nombre: 'Decisiones y bucles', icono: '🔀', intro: 'if, switch, for y while: hacer que el programa decida y repita.' },
+              { id: 'java-arrays', nombre: 'Arrays y textos', icono: '📚', intro: 'Listas de tamaño fijo y los métodos de String.' }
             ] },
             { id: 'intermedio', nombre: 'Intermedio', subs: [
               { id: 'java-colecciones', nombre: 'Colecciones y excepciones', icono: '🧺', intro: 'List, Map y manejo de errores.' },
-              { id: 'java-backend', nombre: 'Backend: revisá y decidí', icono: '🛠️', intro: 'Detectar fallas y elegir bien, como en una entrevista técnica.' }
+              { id: 'java-backend', nombre: 'Backend: revisá y decidí', icono: '🛠️', intro: 'Detectar fallas y elegir bien, como en una entrevista técnica.' },
+              { id: 'java-poo', nombre: 'Herencia e interfaces', icono: '🧬', intro: 'Polimorfismo, super, clases abstractas y composición.' },
+              { id: 'java-rest', nombre: 'API REST y capas', icono: '🌍', intro: 'Verbos, códigos HTTP, DTOs y dónde va cada cosa.' }
             ] },
             { id: 'experto', nombre: 'Experto', subs: [
-              { id: 'java-exp', nombre: 'Streams, concurrencia y diseño', icono: '🚀', intro: 'Lo que separa a un junior de un senior.' }
+              { id: 'java-exp', nombre: 'Streams, concurrencia y diseño', icono: '🚀', intro: 'Lo que separa a un junior de un senior.' },
+              { id: 'java-gen', nombre: 'Genéricos, Optional y records', icono: '🧩', intro: 'Java moderno: tipos seguros y código más corto.' },
+              { id: 'java-spring', nombre: 'Spring Boot', icono: '🍃', intro: 'Controladores, inyección de dependencias y estructura de un proyecto real.' },
+              { id: 'java-datos', nombre: 'Bases de datos: JDBC y JPA', icono: '🗄️', intro: 'Entidades, transacciones y el problema N+1.' },
+              { id: 'java-test', nombre: 'Pruebas con JUnit', icono: '🧪', intro: 'Escribir pruebas que protegen tu código.' }
             ] }
           ]
         },
