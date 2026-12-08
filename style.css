@@ -201,3 +201,16 @@ ul.bul { margin: .4rem 0 .8rem; padding-left: 1.3rem; display: grid; gap: .35rem
 ul.bul li { overflow-wrap: anywhere; }
 p.nota { background: #3a2f0a; border: 2px solid var(--gold); border-radius: 12px; padding: .6rem .8rem; }
 body.hc p.nota { background: #111; }
+
+/* dibujos explicativos (SVG) */
+.dg { margin: .6rem 0 1rem; text-align: center; }
+.dg svg { max-width: 100%; height: auto; }
+.dg-box { fill: var(--card2); stroke: var(--accent); stroke-width: 1.6; }
+.dg-box.b { stroke: var(--gold); }
+.dg-box.g { stroke: var(--good); }
+.dg-box.r { stroke: var(--bad); }
+.dg-t { fill: var(--ink); font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; text-anchor: middle; }
+.dg-t.m { fill: var(--muted); font-size: 11.5px; }
+.dg-t.l { text-anchor: start; }
+.dg-a { stroke: var(--accent); stroke-width: 2; fill: none; }
+.dg-ah { fill: var(--accent); }

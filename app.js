@@ -82,7 +82,7 @@
       v: 1, ex: {}, log: {}, sessions: 0, recent: [], badges: {},
       streak: { count: 0, best: 0, lastDay: null, shieldUsed: null },
       unlocked: {}, passed: {}, lessons: {},
-      settings: { fs: 2, contrast: false, ruta: 'js' },
+      settings: { fs: 2, contrast: false, ruta: 'fund' },
       warm: { seq: { len: 3 }, pairs: { n: 3 }, slow: true, sound: false, mazos: {}, last: {}, total: 0 }
     };
   }
@@ -772,6 +772,7 @@
         return h('div', { class: 'card' },
           h('h2', null, sec.t),
           ps.map(function (t) { return h('p', null, t); }),
+          sec.dibujo ? (function () { var d = h('div', { class: 'dg' }); d.innerHTML = sec.dibujo; return d; })() : null,
           sec.lista ? h('ul', { class: 'bul' }, sec.lista.map(function (t) { return h('li', null, t); })) : null,
           sec.code ? h('pre', { class: 'code' }, sec.code) : null,
           sec.nota ? h('p', { class: 'nota' }, '⚠️ ' + sec.nota) : null
